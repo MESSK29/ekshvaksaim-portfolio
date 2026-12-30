@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 import { soundEngine } from "@/app/lib/audio";
 
 export default function MagneticButton({
@@ -10,17 +9,14 @@ export default function MagneticButton({
   className = "",
   onClick,
   ariaLabel,
-  cursorLabel,
 }: {
   id?: string;
   children: React.ReactNode;
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   ariaLabel?: string;
-  cursorLabel?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const setCursor = usePortfolioStore((s) => s.setCursor);
 
   useEffect(() => {
     const el = ref.current;
@@ -38,11 +34,9 @@ export default function MagneticButton({
 
     const onLeave = () => {
       el.style.transform = "translate3d(0, 0, 0)";
-      setCursor(null, false);
     };
 
     const onEnter = () => {
-      setCursor(cursorLabel ?? null, true);
       soundEngine.playDialClick();
     };
 
@@ -55,7 +49,7 @@ export default function MagneticButton({
       el.removeEventListener("mouseleave", onLeave);
       el.removeEventListener("mouseenter", onEnter);
     };
-  }, [cursorLabel, setCursor]);
+  }, []);
 
   return (
     <button
@@ -64,7 +58,7 @@ export default function MagneticButton({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className={className}
+      className={`cursor-pointer ${className}`}
       style={{ transition: "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)" }}
     >
       {children}

@@ -136,7 +136,6 @@ export default function HUD() {
       {!quickViewOpen && (
         <div className="no-print fixed bottom-7 right-7 z-50">
           <MagneticButton
-            cursorLabel="CALL"
             ariaLabel="Open contact form"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();

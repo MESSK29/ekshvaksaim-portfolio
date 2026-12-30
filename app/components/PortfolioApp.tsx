@@ -20,7 +20,6 @@ import {
 } from "@/app/stores/usePortfolioStore";
 import { PortfolioEngine, type ProjectedRect } from "./scene/PortfolioEngine";
 import HUD from "./HUD";
-import CustomCursor from "./CustomCursor";
 import LoadingScreen from "./LoadingScreen";
 import QuickView from "./QuickView";
 import ContactCard from "./ContactCard";
@@ -44,7 +43,6 @@ export default function PortfolioApp() {
   const setQuickViewOpen = usePortfolioStore((s) => s.setQuickViewOpen);
   const setReducedMotion = usePortfolioStore((s) => s.setReducedMotion);
   const setWebglFailed = usePortfolioStore((s) => s.setWebglFailed);
-  const setCursor = usePortfolioStore((s) => s.setCursor);
   const openContact = usePortfolioStore((s) => s.openContact);
   const callDemoActive = usePortfolioStore((s) => s.callDemoActive);
   const setCallDemoActive = usePortfolioStore((s) => s.setCallDemoActive);
@@ -65,7 +63,6 @@ export default function PortfolioApp() {
 
   const [uiProgress, setUiProgress] = useState(0);
   const [workStopIdx, setWorkStopIdx] = useState(0);
-  const [hoveredLink, setHoveredLink] = useState<string | null>(null);
   const [scriptIdx, setScriptIdx] = useState(0);
   const [isTall, setIsTall] = useState(false);
   const [activeCardIdx, setActiveCardIdx] = useState<number | null>(null);
@@ -457,13 +454,11 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("work")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("work");
-          setCursor("OPEN", true);
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
-          setCursor(null, false);
         }}
-        className="group fixed left-0 top-0 z-20 text-left"
+        className="group fixed left-0 top-0 z-20 cursor-pointer text-left"
         style={{
           visibility: "hidden",
           clipPath: isTall ? "polygon(0 0, 0 100%, 100% 100%)" : undefined,
@@ -489,13 +484,11 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("projects")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("projects");
-          setCursor("OPEN", true);
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
-          setCursor(null, false);
         }}
-        className="group fixed left-0 top-0 z-20 text-right"
+        className="group fixed left-0 top-0 z-20 cursor-pointer text-right"
         style={{
           visibility: "hidden",
           clipPath: isTall ? "polygon(0 0, 100% 0, 100% 100%)" : undefined,
@@ -535,23 +528,12 @@ export default function PortfolioApp() {
               href={link.href}
               target={link.external ? "_blank" : undefined}
               rel={link.external ? "noopener noreferrer" : undefined}
-              onMouseEnter={() => {
-                setHoveredLink(link.hoverLabel);
-                setCursor(null, true);
-              }}
-              onMouseLeave={() => {
-                setHoveredLink(null);
-                setCursor(null, false);
-              }}
-              className="flex min-h-[44px] items-center font-serif text-lg text-[#ece6d8] transition-all duration-300 hover:tracking-[0.12em] hover:text-[#c8321f]"
+              className="flex min-h-[44px] cursor-pointer items-center font-serif text-lg text-[#ece6d8] underline-offset-4 transition-all duration-300 hover:tracking-[0.12em] hover:text-[#c8321f] hover:underline"
             >
               {link.label}
             </a>
           ))}
         </nav>
-        <div className="h-4 font-sans text-[10px] uppercase tracking-[0.22em] text-[#c99a4a]">
-          {hoveredLink ?? ""}
-        </div>
       </footer>
 
       {/* CLOSE PORTAL X BUTTON */}
@@ -705,13 +687,11 @@ export default function PortfolioApp() {
           className="fixed inset-0 z-30 overflow-hidden touch-none"
         >
           <div
-            className="absolute inset-0 overflow-hidden"
+            className="absolute inset-0 cursor-grab overflow-hidden active:cursor-grabbing"
             style={{
               perspective: "1000px",
               perspectiveOrigin: "50% 39%",
             }}
-            onPointerEnter={() => setCursor("DRAG", false)}
-            onPointerLeave={() => setCursor(null, false)}
           >
             <div
               ref={arcRef}
@@ -812,7 +792,6 @@ export default function PortfolioApp() {
       <div className="h-[750vh] w-full" aria-hidden="true" />
 
       <HUD />
-      <CustomCursor />
       <LoadingScreen />
       <QuickView />
       <ContactCard />

@@ -33,12 +33,9 @@ interface PortfolioState {
   quality: QualityLevel;
   setQuality: (q: QualityLevel) => void;
 
-  // Sound & cursor
+  // Sound
   soundEnabled: boolean;
   toggleSound: () => void;
-  cursorLabel: string | null;
-  cursorActive: boolean;
-  setCursor: (label: string | null, active?: boolean) => void;
 
   // Overlays
   quickViewOpen: boolean;
@@ -99,9 +96,6 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
 
   soundEnabled: false,
   toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
-  cursorLabel: null,
-  cursorActive: false,
-  setCursor: (label, active = false) => set({ cursorLabel: label, cursorActive: active }),
 
   quickViewOpen: false,
   setQuickViewOpen: (open) => set({ quickViewOpen: open }),
@@ -127,7 +121,6 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
         activePainting: painting,
         paintingOrigin: rect,
         paintingTransitioning: true,
-        cursorLabel: null,
       };
     }),
   closePainting: () =>
@@ -137,7 +130,6 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
         activePainting: null,
         paintingTransitioning: true,
         callDemoActive: false,
-        cursorLabel: null,
       };
     }),
   setPaintingTransitioning: (v) => set({ paintingTransitioning: v }),

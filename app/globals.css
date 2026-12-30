@@ -35,20 +35,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom cursor active on pointer:fine desktops only */
-@media (pointer: fine) {
-  body.has-custom-cursor,
-  body.has-custom-cursor a,
-  body.has-custom-cursor button {
-    cursor: none;
-  }
-  body.has-custom-cursor input,
-  body.has-custom-cursor textarea,
-  body.has-custom-cursor select {
-    cursor: text;
-  }
-}
-
 ::selection {
   background: #c8321f;
   color: #ece6d8;
