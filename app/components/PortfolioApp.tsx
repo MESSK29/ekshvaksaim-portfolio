@@ -53,6 +53,8 @@ export default function PortfolioApp() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PortfolioEngine | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const contactOpen = usePortfolioStore((s) => s.contactOpen);
   const tlRef = useRef<HTMLDivElement>(null);
   const workBtnRef = useRef<HTMLButtonElement>(null);
   const projBtnRef = useRef<HTMLButtonElement>(null);
@@ -239,6 +241,7 @@ export default function PortfolioApp() {
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
     });
+    lenisRef.current = lenis;
 
     lenis.on("scroll", ({ progress, velocity }: { progress: number; velocity: number }) => {
       if (usePortfolioStore.getState().activePainting) return;
@@ -283,8 +286,20 @@ export default function PortfolioApp() {
       cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", onMouseMove);
       lenis.destroy();
+      lenisRef.current = null;
     };
   }, []);
+
+  // Stop Lenis whenever an overlay or painting is open so wheel/touch work inside them and 3D scroll stays exact
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (!lenis) return;
+    if (quickViewOpen || contactOpen || activePainting !== null) {
+      lenis.stop();
+    } else {
+      lenis.start();
+    }
+  }, [quickViewOpen, contactOpen, activePainting]);
 
   // Escape & browser Back button
   useEffect(() => {
@@ -558,6 +573,7 @@ export default function PortfolioApp() {
         <>
           <div
             ref={tlRef}
+            data-lenis-prevent
             tabIndex={0}
             role="region"
             aria-label="Career timeline. Scroll to travel through it."
@@ -567,7 +583,7 @@ export default function PortfolioApp() {
               if (max > 0) scrollState.targetWorkProgress = clamp(el.scrollTop / max);
             }}
             onClick={(e) => engineRef.current?.handleWorkClick(e.clientX, e.clientY)}
-            className="fixed inset-0 z-30 overflow-y-auto outline-none"
+            className="fixed inset-0 z-30 h-[100dvh] overflow-y-auto overscroll-contain touch-pan-y outline-none"
           >
             <div className="h-[900vh] w-full" />
           </div>
@@ -737,7 +753,10 @@ export default function PortfolioApp() {
                         className="grid transition-[grid-template-rows] duration-300"
                         style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
                       >
-                        <section className="overflow-hidden text-[14px] leading-snug">
+                        <section
+                          data-lenis-prevent
+                          className="max-h-[240px] overflow-y-auto overscroll-contain text-[14px] leading-snug"
+                        >
                           <p className="my-2">{card.description}</p>
                           {card.href && card.buttonText ? (
                             <a

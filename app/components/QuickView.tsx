@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CERTIFICATES,
   QUIET_VIEW,
@@ -16,11 +17,18 @@ export default function QuickView() {
   const webglFailed = usePortfolioStore((s) => s.webglFailed);
   const openContact = usePortfolioStore((s) => s.openContact);
   const containerRef = useRef<HTMLDivElement>(null);
-  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    backButtonRef.current?.focus();
+    // Focus scrollable dialog container so keyboard scrolling (arrows, Space, PgDn, Home/End) works immediately
+    containerRef.current?.focus({ preventScroll: true });
+    if (containerRef.current) containerRef.current.scrollTop = 0;
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -33,31 +41,33 @@ export default function QuickView() {
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
+      document.getElementById("quick-view-trigger")?.focus({ preventScroll: true });
     };
   }, [open, setQuickViewOpen, webglFailed]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
   const resumeLink = SOCIAL_LINKS.find((l) => l.label === "Resume")?.href ?? "#";
   const githubLink = SOCIAL_LINKS.find((l) => l.label === "GitHub")?.href ?? "#";
   const linkedinLink = SOCIAL_LINKS.find((l) => l.label === "LinkedIn")?.href ?? "#";
   const leetcodeLink = SOCIAL_LINKS.find((l) => l.label === "LeetCode")?.href ?? "#";
 
-  return (
+  return createPortal(
     <div
       ref={containerRef}
+      data-lenis-prevent
       role="dialog"
       aria-modal="true"
-      aria-label="Quick view quiet portfolio"
-      className="quick-view-root fixed inset-0 z-[80] overflow-y-auto bg-[#111214] text-[#ece6d8] transition-opacity duration-500"
+      aria-label="Quick view"
+      tabIndex={-1}
+      className="quick-view-root fixed inset-0 z-[60] h-[100dvh] overflow-y-auto overscroll-contain touch-pan-y bg-[#111214] text-[#ece6d8] outline-none"
     >
       {/* Top sticky controls */}
       <div className="no-print sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-[#111214]/90 px-6 py-4 backdrop-blur-md">
         <button
-          ref={backButtonRef}
           type="button"
           onClick={() => setQuickViewOpen(false)}
-          className="font-sans text-xs uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:text-[#c8321f]"
+          className="min-h-[44px] font-sans text-xs uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:text-[#c8321f]"
         >
           {webglFailed ? "quiet version" : "back to 3d ↺"}
         </button>
@@ -415,6 +425,7 @@ export default function QuickView() {
           </p>
         </footer>
       </article>
-    </div>
+    </div>,
+    document.body
   );
 }

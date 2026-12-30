@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import emailjs from "@emailjs/browser";
 import { SITE } from "@/app/constants/content";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
@@ -22,6 +23,11 @@ export default function ContactCard() {
 
   const cardRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -57,7 +63,7 @@ export default function ContactCard() {
     };
   }, [open, closeContact]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
   const validate = () => {
     const next: { name?: string; email?: string; message?: string } = {};
@@ -126,9 +132,10 @@ export default function ContactCard() {
     transformOrigin: `${origin.x}px ${origin.y}px`,
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      data-lenis-prevent
+      className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto overscroll-contain touch-pan-y bg-black/65 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) closeContact();
       }}
@@ -139,7 +146,7 @@ export default function ContactCard() {
       <div
         ref={cardRef}
         style={originStyle}
-        className="relative w-full max-w-md border border-[#ece6d8]/25 bg-[#141416] p-7 text-[#ece6d8] shadow-2xl transition-transform duration-300 md:p-8"
+        className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain border border-[#ece6d8]/25 bg-[#141416] p-7 text-[#ece6d8] shadow-2xl transition-transform duration-300 md:p-8"
       >
         <button
           type="button"
@@ -298,6 +305,7 @@ export default function ContactCard() {
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

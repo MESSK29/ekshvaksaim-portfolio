@@ -5,12 +5,14 @@ import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 import { soundEngine } from "@/app/lib/audio";
 
 export default function MagneticButton({
+  id,
   children,
   className = "",
   onClick,
   ariaLabel,
   cursorLabel,
 }: {
+  id?: string;
   children: React.ReactNode;
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -57,6 +59,7 @@ export default function MagneticButton({
 
   return (
     <button
+      id={id}
       ref={ref}
       type="button"
       onClick={onClick}

@@ -90,6 +90,7 @@ export default function HUD() {
       {!quickViewOpen && (
         <div className="no-print fixed left-7 top-7 z-50">
           <MagneticButton
+            id="quick-view-trigger"
             onClick={() => setQuickViewOpen(true)}
             ariaLabel="Open Quick View quiet portfolio"
             className="flex items-center gap-2 border border-[#ece6d8]/25 bg-black/25 px-3.5 py-2 font-sans text-[11px] uppercase tracking-[0.18em] text-[#ece6d8] backdrop-blur-sm transition-colors hover:border-[#c8321f] hover:text-[#c8321f]"
