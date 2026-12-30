@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import emailjs from "@emailjs/browser";
+import { playSoundSentNotes } from "@/app/lib/sound";
 import { SITE } from "@/app/constants/content";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 
@@ -98,6 +98,7 @@ export default function ContactCard() {
     }
 
     try {
+      const { default: emailjs } = await import("@emailjs/browser");
       await emailjs.send(
         serviceId,
         templateId,
@@ -109,6 +110,7 @@ export default function ContactCard() {
         },
         { publicKey }
       );
+      playSoundSentNotes();
       setStatus("sent");
       setName("");
       setEmail("");

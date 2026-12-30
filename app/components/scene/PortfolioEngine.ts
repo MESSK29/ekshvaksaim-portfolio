@@ -39,9 +39,7 @@ export class PortfolioEngine {
   private renderer: THREE.WebGLRenderer;
   private canvas: HTMLCanvasElement;
   private callbacks: EngineCallbacks;
-  private raf = 0;
   private disposed = false;
-  private lastTime = 0;
   private time = 0;
   private born = 0;
   private flip = 0;
@@ -132,7 +130,25 @@ export class PortfolioEngine {
   private qualityChecked = false;
   private fpsFrames = 0;
   private fpsTime = 0;
+  private lowFpsTime = 0;
+  private upgradedOnce = false;
   private v3 = new THREE.Vector3();
+  private pickupScreenReuse = { x: 0, y: 0, visible: false };
+  private frameUiReuse = {
+    progress: 0,
+    expVisible: 0,
+    footOpacity: 0,
+    workRect: null as ProjectedRect | null,
+    projRect: null as ProjectedRect | null,
+    workOpen: 0,
+    projOpen: 0,
+    workProgress: 0,
+    workStopIdx: 0,
+    pickupScreen: { x: 0, y: 0, visible: false },
+    yaw: 0,
+    cardsZ: 0,
+    ringFlash: 0,
+  };
 
   // Color temps for Work time-of-day
   private skyDawn = new THREE.Color("#2b2633");
@@ -181,9 +197,6 @@ export class PortfolioEngine {
     this.renderer.compile(this.mainScene, this.mainCam);
     this.renderer.compile(this.workScene, this.workCam);
     this.renderer.compile(this.projScene, this.projCam);
-
-    this.lastTime = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
   }
 
   private noise2D = (x: number, y: number) => {
@@ -629,7 +642,8 @@ export class PortfolioEngine {
     const l = new THREE.DirectionalLight(c, i);
     l.position.set(x, y, z);
     l.castShadow = true;
-    l.shadow.mapSize.set(2048, 2048);
+    const shadowRes = this.vw < 768 ? 1024 : 2048;
+    l.shadow.mapSize.set(shadowRes, shadowRes);
     Object.assign(l.shadow.camera, {
       left: -32,
       right: 32,
@@ -720,11 +734,19 @@ export class PortfolioEngine {
     const cyl = (a: number, b: number, h: number, n = 40) =>
       new THREE.CylinderGeometry(a, b, h, n);
     this.makeMesh(box(4.2, 0.34, 34), wood, -3.6, 1.13, -13.6, this.workScene);
+    const legGeo = box(0.28, 1, 0.28);
+    const legs = new THREE.InstancedMesh(legGeo, wood, 12);
+    legs.castShadow = legs.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    let legIdx = 0;
     for (let i = 0; i < 6; i++) {
       for (const x of [-5.4, -1.8]) {
-        this.makeMesh(box(0.28, 1, 0.28), wood, x, 0.48, 2.9 - i * 6.6, this.workScene);
+        dummy.position.set(x, 0.48, 2.9 - i * 6.6);
+        dummy.updateMatrix();
+        legs.setMatrixAt(legIdx++, dummy.matrix);
       }
     }
+    this.workScene.add(legs);
 
     // Giant Red Rotary Telephone (clickable!)
     const phone = this.giantPhoneGroup;
@@ -766,17 +788,15 @@ export class PortfolioEngine {
     this.makeMesh(cyl(0.66, 0.66, 0.1, 56), cream, 0, 0.07, 0, face);
     this.giantDialGroup.position.set(0, 0.085, 0);
     face.add(this.giantDialGroup);
+    const holeMesh = new THREE.InstancedMesh(cyl(0.092, 0.092, 0.1, 18), dark, 10);
+    const holeDummy = new THREE.Object3D();
     for (let i = 0; i < 10; i++) {
       const a = 0.75 + i * 0.5;
-      this.makeMesh(
-        cyl(0.092, 0.092, 0.1, 24),
-        dark,
-        Math.cos(a) * 0.47,
-        0,
-        Math.sin(a) * 0.47,
-        this.giantDialGroup
-      );
+      holeDummy.position.set(Math.cos(a) * 0.47, 0, Math.sin(a) * 0.47);
+      holeDummy.updateMatrix();
+      holeMesh.setMatrixAt(i, holeDummy.matrix);
     }
+    this.giantDialGroup.add(holeMesh);
     this.makeMesh(cyl(0.25, 0.27, 0.13, 40), redM, 0, 0.09, 0, face);
     for (const x of [-0.62, 0.62]) {
       for (const z of [-0.02, -0.46]) {
@@ -855,7 +875,14 @@ export class PortfolioEngine {
     this.workScene.add(lad);
     const lm = new THREE.MeshStandardMaterial({ color: "#8a5a34" });
     for (const x of [-0.55, 0.55]) this.makeMesh(box(0.14, 11, 0.14), lm, x, 5.4, 0, lad);
-    for (let i = 0; i < 14; i++) this.makeMesh(box(1.1, 0.1, 0.1), lm, 0, 0.7 + i * 0.74, 0, lad);
+    const rungs = new THREE.InstancedMesh(box(1.1, 0.1, 0.1), lm, 14);
+    const rungDummy = new THREE.Object3D();
+    for (let i = 0; i < 14; i++) {
+      rungDummy.position.set(0, 0.7 + i * 0.74, 0);
+      rungDummy.updateMatrix();
+      rungs.setMatrixAt(i, rungDummy.matrix);
+    }
+    lad.add(rungs);
 
     // Timeline route starting at the receiver
     this.roadPoints = TIMELINE_STOPS.map((_, i) =>
@@ -1332,31 +1359,52 @@ export class PortfolioEngine {
     return -70;
   }
 
-  private frame = (now: number) => {
+  public renderFrame(now: number, rawDt: number) {
     if (this.disposed) return;
-    this.raf = requestAnimationFrame(this.frame);
 
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
-    this.lastTime = now;
-
+    const dt = Math.min(0.05, rawDt);
     const store = usePortfolioStore.getState();
     if (store.quickViewOpen || document.hidden) return;
 
-    // Auto quality check in first 2.5s
-    if (!this.qualityChecked) {
-      this.fpsFrames++;
-      this.fpsTime += dt;
-      if (this.fpsTime >= 2.4) {
-        const fps = this.fpsFrames / this.fpsTime;
-        this.qualityChecked = true;
-        if (fps < 32 && store.quality !== "low") {
-          store.setQuality("low");
-          this.layout();
-        } else if (fps < 48 && store.quality === "high") {
-          store.setQuality("medium");
+    // Auto quality check in first 3s + sustained <45fps step-down (and at most 1 step-up)
+    this.fpsFrames++;
+    this.fpsTime += dt;
+    if (!this.qualityChecked && this.fpsTime >= 2.6) {
+      const fps = this.fpsFrames / this.fpsTime;
+      this.qualityChecked = true;
+      if (fps < 32 && store.quality !== "low") {
+        store.setQuality("low");
+        this.layout();
+      } else if (fps < 45 && store.quality === "high") {
+        store.setQuality("medium");
+        this.layout();
+      }
+      this.fpsFrames = 0;
+      this.fpsTime = 0;
+    } else if (this.qualityChecked && this.fpsTime >= 2.0) {
+      const fps = this.fpsFrames / this.fpsTime;
+      if (fps < 45) {
+        this.lowFpsTime += this.fpsTime;
+        if (this.lowFpsTime >= 2.0) {
+          if (store.quality === "high") {
+            store.setQuality("medium");
+            this.layout();
+          } else if (store.quality === "medium") {
+            store.setQuality("low");
+            this.layout();
+          }
+          this.lowFpsTime = 0;
+        }
+      } else {
+        this.lowFpsTime = 0;
+        if (fps > 56 && !this.upgradedOnce && store.quality === "medium") {
+          this.upgradedOnce = true;
+          store.setQuality("high");
           this.layout();
         }
       }
+      this.fpsFrames = 0;
+      this.fpsTime = 0;
     }
 
     const calm = store.reducedMotion;
@@ -1481,7 +1529,9 @@ export class PortfolioEngine {
     }
     const tp = clamp(scrollState.workProgress);
 
-    let pickupScreen = { x: 0, y: 0, visible: false };
+    // Reuse pre-allocated pickupScreen object
+    const pickupScreen = this.pickupScreenReuse;
+    pickupScreen.visible = false;
     if (e > 0) {
       const a = smoothstep(0, 1, clamp(workPic.open));
       const q = this.workRoute.getPoint(tp);
@@ -1537,11 +1587,9 @@ export class PortfolioEngine {
 
       if (isW && tp > 0.85) {
         this.v3.copy(this.endPhoneGroup.position).add(V(0, 0.95, 0)).project(this.workCam);
-        pickupScreen = {
-          x: ((this.v3.x + 1) / 2) * this.vw,
-          y: ((1 - this.v3.y) / 2) * this.vh,
-          visible: true,
-        };
+        pickupScreen.x = ((this.v3.x + 1) / 2) * this.vw;
+        pickupScreen.y = ((1 - this.v3.y) / 2) * this.vh;
+        pickupScreen.visible = true;
       }
 
       this.workStops.forEach((o, i) => {
@@ -1608,32 +1656,43 @@ export class PortfolioEngine {
       this.renderer.setScissorTest(false);
     }
 
-    // Notify React UI overlays
-    const footOpacity = this.activeRoom ? 0 : smoothstep(0.9, 0.98, s);
-    const ringFlash =
-      smoothstep(0.5, 0.53, s) * (1 - smoothstep(0.53, 0.58, s));
+    // Notify React UI overlays with zero heap allocations
+    const ui = this.frameUiReuse;
+    ui.progress = s;
+    ui.expVisible = e;
+    ui.footOpacity = this.activeRoom ? 0 : smoothstep(0.9, 0.98, s);
+    ui.workRect = ready ? workPic.rect : null;
+    ui.projRect = ready ? projPic.rect : null;
+    ui.workOpen = workPic.open;
+    ui.projOpen = projPic.open;
+    ui.workProgress = tp;
+    ui.workStopIdx = clamp(Math.round(tp * (TIMELINE_STOPS.length - 1)), 0, TIMELINE_STOPS.length - 1);
+    ui.pickupScreen = pickupScreen;
+    ui.yaw = this.yaw;
+    ui.cardsZ = this.vh / 2 / Math.tan(27.5 * DEG);
+    ui.ringFlash = smoothstep(0.5, 0.53, s) * (1 - smoothstep(0.53, 0.58, s));
 
-    this.callbacks.onFrameUI({
-      progress: s,
-      expVisible: e,
-      footOpacity,
-      workRect: ready ? workPic.rect : null,
-      projRect: ready ? projPic.rect : null,
-      workOpen: workPic.open,
-      projOpen: projPic.open,
-      workProgress: tp,
-      workStopIdx: clamp(Math.round(tp * (TIMELINE_STOPS.length - 1)), 0, TIMELINE_STOPS.length - 1),
-      pickupScreen,
-      yaw: this.yaw,
-      cardsZ: this.vh / 2 / Math.tan(27.5 * DEG),
-      ringFlash,
-    });
-  };
+    this.callbacks.onFrameUI(ui);
+  }
 
   public dispose() {
     this.disposed = true;
-    cancelAnimationFrame(this.raf);
     this.pics.forEach((p) => p.rt.dispose());
+    const disposeScene = (sc: THREE.Scene) => {
+      sc.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mat = mesh.material;
+        if (Array.isArray(mat)) {
+          mat.forEach((m) => m.dispose());
+        } else if (mat) {
+          mat.dispose();
+        }
+      });
+    };
+    disposeScene(this.mainScene);
+    disposeScene(this.workScene);
+    disposeScene(this.projScene);
     this.renderer.dispose();
   }
 }

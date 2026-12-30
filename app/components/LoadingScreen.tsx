@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { soundEngine } from "@/app/lib/audio";
+import { enableSound, playSoundReceiver, playSoundRing } from "@/app/lib/sound";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 
 export default function LoadingScreen() {
@@ -11,13 +11,24 @@ export default function LoadingScreen() {
   const setIntroDone = usePortfolioStore((s) => s.setIntroDone);
   const reducedMotion = usePortfolioStore((s) => s.reducedMotion);
 
-  const [phase, setPhase] = useState<"loading" | "ringing" | "diving" | "done">("loading");
+  const [phase, setPhase] = useState<"loading" | "choice" | "diving" | "done">("loading");
+  const [returningSound, setReturningSound] = useState(false);
+
+  // Check returning visitor preference
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("em-sound");
+      if (saved === "on") setReturningSound(true);
+    } catch {
+      // ignore storage
+    }
+  }, []);
 
   useEffect(() => {
     if (phase !== "loading") return;
 
     const start = performance.now();
-    const duration = reducedMotion ? 400 : 1150;
+    const duration = reducedMotion ? 350 : 1050;
     let raf = 0;
 
     const tick = (now: number) => {
@@ -28,8 +39,7 @@ export default function LoadingScreen() {
         raf = requestAnimationFrame(tick);
       } else {
         setLoaded(true);
-        setPhase("ringing");
-        soundEngine.playRing();
+        setPhase("choice");
       }
     };
 
@@ -37,19 +47,46 @@ export default function LoadingScreen() {
     return () => cancelAnimationFrame(raf);
   }, [phase, reducedMotion, setLoadProgress, setLoaded]);
 
+  // If returning visitor already allowed sound, arm it on their very first click/keydown
   useEffect(() => {
-    if (phase === "ringing") {
-      const t = setTimeout(() => setPhase("diving"), reducedMotion ? 120 : 520);
-      return () => clearTimeout(t);
+    if (!returningSound || phase !== "choice") return;
+    const arm = async () => {
+      await enableSound();
+      usePortfolioStore.setState({ soundEnabled: true });
+      playSoundRing();
+    };
+    window.addEventListener("pointerdown", arm, { once: true });
+    window.addEventListener("keydown", arm, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, [returningSound, phase]);
+
+  const enterSite = async (withSound: boolean) => {
+    try {
+      localStorage.setItem("em-sound", withSound ? "on" : "off");
+    } catch {
+      // ignore
     }
-    if (phase === "diving") {
-      const t = setTimeout(() => {
+
+    if (withSound) {
+      await enableSound();
+      usePortfolioStore.setState({ soundEnabled: true });
+      playSoundReceiver();
+    } else {
+      usePortfolioStore.setState({ soundEnabled: false });
+    }
+
+    setPhase("diving");
+    window.setTimeout(
+      () => {
         setPhase("done");
         setIntroDone(true);
-      }, reducedMotion ? 180 : 880);
-      return () => clearTimeout(t);
-    }
-  }, [phase, reducedMotion, setIntroDone]);
+      },
+      reducedMotion ? 160 : 820
+    );
+  };
 
   if (phase === "done") return null;
 
@@ -58,7 +95,7 @@ export default function LoadingScreen() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0a0b]"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0a0b] px-6 text-center"
       style={{
         opacity: phase === "diving" ? 0 : 1,
         transition: "opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1)",
@@ -86,23 +123,18 @@ export default function LoadingScreen() {
         </svg>
       </div>
 
-      {/* Central rotary telephone zooming through the dial hole */}
       <div
         className="relative flex flex-col items-center"
         style={{
           transform:
-            phase === "diving"
-              ? "scale(11) translateY(-2%)"
-              : phase === "ringing"
-              ? "scale(1.06)"
-              : "scale(1)",
+            phase === "diving" ? "scale(11) translateY(-2%)" : "scale(1)",
           transition:
             phase === "diving"
-              ? "transform 0.88s cubic-bezier(0.76, 0, 0.24, 1)"
+              ? "transform 0.82s cubic-bezier(0.76, 0, 0.24, 1)"
               : "transform 0.35s ease",
         }}
       >
-        <div className={phase === "ringing" ? "animate-ring" : ""}>
+        <div className={phase === "choice" ? "animate-ring" : ""}>
           <svg
             width="136"
             height="120"
@@ -110,11 +142,10 @@ export default function LoadingScreen() {
             aria-hidden="true"
             className="overflow-visible"
           >
-            {/* Handset / receiver lifts off at ringing/diving */}
             <g
               style={{
                 transform:
-                  phase === "ringing" || phase === "diving"
+                  phase === "diving"
                     ? "translateY(-16px) rotate(-6deg)"
                     : "translateY(0px)",
                 transformOrigin: "68px 34px",
@@ -129,22 +160,15 @@ export default function LoadingScreen() {
               <rect x="96" y="34" width="20" height="8" rx="4" fill="#9c2415" opacity="0.5" />
             </g>
 
-            {/* Brass cradle hooks */}
             <rect x="44" y="38" width="6" height="11" rx="2" fill="#c99a4a" />
             <rect x="86" y="38" width="6" height="11" rx="2" fill="#c99a4a" />
 
-            {/* Red phone body */}
             <path
               d="M36 47 L100 47 L116 96 C118 102, 114 107, 107 107 L29 107 C22 107, 18 102, 20 96 Z"
               fill="#c8321f"
             />
-            <path
-              d="M42 52 L94 52 L106 96 L30 96 Z"
-              fill="#d8422e"
-              opacity="0.28"
-            />
+            <path d="M42 52 L94 52 L106 96 L30 96 Z" fill="#d8422e" opacity="0.28" />
 
-            {/* Rotary dial */}
             <g
               style={{
                 transform: `rotate(${dialRotation}deg)`,
@@ -160,24 +184,43 @@ export default function LoadingScreen() {
                 return <circle key={deg} cx={hx} cy={hy} r="3.4" fill="#181412" />;
               })}
             </g>
-            {/* Center dial hole */}
             <circle cx="68" cy="77" r="9.5" fill="#111111" />
             <circle cx="68" cy="77" r="9.5" fill="none" stroke="#c99a4a" strokeWidth="1" />
           </svg>
         </div>
 
-        <div
-          className="mt-6 flex items-center gap-3 font-sans text-[11px] uppercase tracking-[0.26em] text-[#c0bcb2]"
-          style={{
-            opacity: phase === "diving" ? 0 : 1,
-            transition: "opacity 0.25s ease",
-          }}
-        >
-          <span>{phase === "ringing" ? "Ringing..." : "Connecting"}</span>
-          <span className="tabular-nums text-[#ece6d8]">
-            {Math.round(loadProgress).toString().padStart(2, "0")}%
-          </span>
-        </div>
+        {phase === "loading" && (
+          <div className="mt-6 flex items-center gap-3 font-sans text-[11px] uppercase tracking-[0.26em] text-[#c0bcb2]">
+            <span>Connecting</span>
+            <span className="tabular-nums text-[#ece6d8]">
+              {Math.round(loadProgress).toString().padStart(2, "0")}%
+            </span>
+          </div>
+        )}
+
+        {phase === "choice" && (
+          <div className="mt-7 flex flex-col items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => void enterSite(true)}
+                className="min-h-[44px] cursor-pointer border border-[#c8321f] bg-[#c8321f] px-6 py-2.5 font-sans text-xs font-medium uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:bg-[#b02817]"
+              >
+                Pick up with sound
+              </button>
+              <button
+                type="button"
+                onClick={() => void enterSite(false)}
+                className="min-h-[44px] cursor-pointer border border-[#ece6d8]/30 bg-black/40 px-5 py-2.5 font-sans text-xs uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:border-[#ece6d8]"
+              >
+                Enter quietly
+              </button>
+            </div>
+            <p className="font-sans text-[11px] tracking-wide text-[#c0bcb2]">
+              Best with headphones
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Lenis from "lenis";
 import {
   CALL_DEMO_SCRIPT,
@@ -12,17 +13,31 @@ import {
   TIMELINE_STOPS,
 } from "@/app/constants/content";
 import { clamp, damp, smoothstep } from "@/app/lib/motion";
-import { soundEngine } from "@/app/lib/audio";
+import {
+  playSoundDialAndRing,
+  playSoundExperienceNote,
+  playSoundPaperSweep,
+  playSoundPortalSwell,
+  playSoundRing,
+  playSoundTick,
+  playSoundTimelineBell,
+  playSoundWindowCreak,
+  setSoundWindMode,
+  startSoundNextRing,
+  stopSoundNextRing,
+  updateSoundScroll,
+} from "@/app/lib/sound";
 import {
   type ProjectTab,
   scrollState,
   usePortfolioStore,
 } from "@/app/stores/usePortfolioStore";
-import { PortfolioEngine, type ProjectedRect } from "./scene/PortfolioEngine";
+import type { PortfolioEngine, ProjectedRect } from "./scene/PortfolioEngine";
 import HUD from "./HUD";
 import LoadingScreen from "./LoadingScreen";
-import QuickView from "./QuickView";
-import ContactCard from "./ContactCard";
+
+const QuickView = dynamic(() => import("./QuickView"), { ssr: false });
+const ContactCard = dynamic(() => import("./ContactCard"), { ssr: false });
 
 interface CardItem {
   id: string;
@@ -40,6 +55,7 @@ export default function PortfolioApp() {
   const openPainting = usePortfolioStore((s) => s.openPainting);
   const closePainting = usePortfolioStore((s) => s.closePainting);
   const quickViewOpen = usePortfolioStore((s) => s.quickViewOpen);
+  const contactOpen = usePortfolioStore((s) => s.contactOpen);
   const setQuickViewOpen = usePortfolioStore((s) => s.setQuickViewOpen);
   const setReducedMotion = usePortfolioStore((s) => s.setReducedMotion);
   const setWebglFailed = usePortfolioStore((s) => s.setWebglFailed);
@@ -52,8 +68,8 @@ export default function PortfolioApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PortfolioEngine | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const contactOpen = usePortfolioStore((s) => s.contactOpen);
   const tlRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
   const workBtnRef = useRef<HTMLButtonElement>(null);
   const projBtnRef = useRef<HTMLButtonElement>(null);
   const footRef = useRef<HTMLElement>(null);
@@ -61,7 +77,6 @@ export default function PortfolioApp() {
   const arcRef = useRef<HTMLDivElement>(null);
   const pickupRef = useRef<HTMLButtonElement>(null);
 
-  const [uiProgress, setUiProgress] = useState(0);
   const [workStopIdx, setWorkStopIdx] = useState(0);
   const [scriptIdx, setScriptIdx] = useState(0);
   const [isTall, setIsTall] = useState(false);
@@ -73,6 +88,12 @@ export default function PortfolioApp() {
     active: false,
     startX: 0,
     startYaw: 0,
+  });
+
+  const soundMilestonesRef = useRef({
+    windowCreaked: false,
+    expPlayed: false,
+    lastStop: -1,
   });
 
   const cards: CardItem[] = useMemo(() => {
@@ -114,125 +135,14 @@ export default function PortfolioApp() {
     }
   }, [setReducedMotion, setQuickViewOpen]);
 
-  // Initialize unified Three.js Portal Engine
+  // Dynamically load Three.js PortfolioEngine after shell mounts + run single unified RAF loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    let lastStop = -1;
-    let lastProgUpdate = 0;
+    let cancelled = false;
+    let raf = 0;
 
-    try {
-      const engine = new PortfolioEngine(canvas, {
-        onGiantPhoneClick: () => {
-          soundEngine.playDialClick();
-          setScriptIdx(0);
-          setCallDemoActive(true);
-        },
-        onPickupClick: () => {
-          soundEngine.playRing();
-          openContact();
-        },
-        onFrameUI: (data) => {
-          const now = performance.now();
-          if (now - lastProgUpdate > 32) {
-            lastProgUpdate = now;
-            setUiProgress(data.progress);
-          }
-          if (data.workStopIdx !== lastStop) {
-            lastStop = data.workStopIdx;
-            setWorkStopIdx(data.workStopIdx);
-          }
-
-          if (flashRef.current) {
-            flashRef.current.style.opacity = String(data.ringFlash * 0.85);
-          }
-
-          // Position painting hitboxes over live 3D planes
-          const applyRect = (el: HTMLButtonElement | null, r: ProjectedRect | null, show: boolean) => {
-            if (!el) return;
-            if (!r || !show) {
-              el.style.visibility = "hidden";
-              return;
-            }
-            el.style.visibility = "visible";
-            el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
-            el.style.width = `${r.w}px`;
-            el.style.height = `${r.h}px`;
-          };
-
-          const state = usePortfolioStore.getState();
-          const showBtns = !state.activePainting && !state.quickViewOpen && data.progress > 0.87;
-          applyRect(workBtnRef.current, data.workRect, showBtns);
-          applyRect(projBtnRef.current, data.projRect, showBtns);
-
-          if (footRef.current) {
-            const f = data.footOpacity;
-            footRef.current.style.opacity = String(f);
-            footRef.current.style.visibility = f > 0.02 ? "visible" : "hidden";
-            footRef.current.style.transform = `translate3d(0, ${(1 - f) * 52}px, 0)`;
-          }
-
-          // Position "Pick up?" button over ringing end phone
-          if (pickupRef.current) {
-            if (data.pickupScreen.visible && state.activePainting === "work") {
-              pickupRef.current.style.visibility = "visible";
-              pickupRef.current.style.transform = `translate3d(${data.pickupScreen.x}px, ${data.pickupScreen.y}px, 0) translate(-50%, -100%)`;
-            } else {
-              pickupRef.current.style.visibility = "hidden";
-            }
-          }
-
-          // Position 3D CSS cylinder cards in Side Projects room
-          if (arcRef.current && state.activePainting === "projects") {
-            const F = data.cardsZ;
-            const rad = Math.max(F, 680);
-            const GAP = 22;
-            const children = arcRef.current.children;
-            for (let i = 0; i < children.length; i++) {
-              const el = children[i] as HTMLElement;
-              const angle = (i - (children.length - 1) / 2) * GAP;
-              el.style.transform = `translateZ(${F}px) rotateY(${data.yaw - angle}deg) translateZ(${-rad}px)`;
-            }
-          }
-        },
-      });
-      engineRef.current = engine;
-
-      const onResize = () => {
-        setIsTall(window.innerWidth / window.innerHeight < 0.8);
-        engine.layout();
-      };
-      onResize();
-      window.addEventListener("resize", onResize);
-
-      return () => {
-        window.removeEventListener("resize", onResize);
-        engine.dispose();
-        engineRef.current = null;
-      };
-    } catch {
-      setWebglFailed(true);
-    }
-  }, [openContact, setCallDemoActive, setWebglFailed]);
-
-  // Sync activePainting to engine
-  useEffect(() => {
-    engineRef.current?.setActiveRoom(activePainting);
-    if (activePainting === "work" && tlRef.current) {
-      tlRef.current.scrollTop = 0;
-      scrollState.targetWorkProgress = 0;
-      tlRef.current.focus({ preventScroll: true });
-    }
-    if (activePainting === "projects") {
-      setCardsReady(false);
-      const t = setTimeout(() => setCardsReady(true), 220);
-      return () => clearTimeout(t);
-    }
-  }, [activePainting]);
-
-  // Lenis single scroll source + mouse tracking
-  useEffect(() => {
     const lenis = new Lenis({
       duration: 1.25,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -251,20 +161,154 @@ export default function PortfolioApp() {
       const my = (e.clientY / window.innerHeight - 0.5) * 2;
       scrollState.mouseX = mx;
       scrollState.mouseY = my;
-      if (engineRef.current && usePortfolioStore.getState().activePainting === "projects" && !dragRef.current.active) {
+      if (
+        engineRef.current &&
+        usePortfolioStore.getState().activePainting === "projects" &&
+        !dragRef.current.active
+      ) {
         engineRef.current.yawTarget = mx * 34;
       }
     };
     window.addEventListener("mousemove", onMouseMove, { passive: true });
 
-    let raf = 0;
-    let last = performance.now();
+    const applyRect = (
+      el: HTMLButtonElement | null,
+      r: ProjectedRect | null,
+      show: boolean
+    ) => {
+      if (!el) return;
+      if (!r || !show) {
+        el.style.visibility = "hidden";
+        return;
+      }
+      el.style.visibility = "visible";
+      el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
+      el.style.width = `${r.w}px`;
+      el.style.height = `${r.h}px`;
+    };
 
+    import("./scene/PortfolioEngine")
+      .then(({ PortfolioEngine }) => {
+        if (cancelled) return;
+        const engine = new PortfolioEngine(canvas, {
+          onGiantPhoneClick: () => {
+            playSoundDialAndRing();
+            setScriptIdx(0);
+            setCallDemoActive(true);
+          },
+          onPickupClick: () => {
+            stopSoundNextRing();
+            playSoundRing();
+            openContact();
+          },
+          onFrameUI: (data) => {
+            const p = data.progress;
+            const state = usePortfolioStore.getState();
+
+            // Update hero opacity & transform directly without React re-renders
+            if (heroRef.current) {
+              const fade = 1 - smoothstep(0.05, 0.16, p);
+              heroRef.current.style.opacity = String(fade);
+              heroRef.current.style.pointerEvents =
+                fade > 0.15 && !state.quickViewOpen && !state.activePainting ? "auto" : "none";
+              heroRef.current.style.transform = `translate3d(0, ${-p * 220}px, 0) scale(${
+                1 + p * 1.4
+              })`;
+            }
+
+            if (flashRef.current) {
+              flashRef.current.style.opacity = String(data.ringFlash * 0.85);
+            }
+
+            // Sound milestones along scroll
+            const sm = soundMilestonesRef.current;
+            if (!sm.windowCreaked && p >= 0.42 && p <= 0.52) {
+              sm.windowCreaked = true;
+              playSoundWindowCreak();
+            } else if (p < 0.35) {
+              sm.windowCreaked = false;
+            }
+
+            if (!sm.expPlayed && p >= 0.83) {
+              sm.expPlayed = true;
+              for (let i = 0; i < 6; i++) {
+                window.setTimeout(() => playSoundExperienceNote(i), i * 85);
+              }
+            } else if (p < 0.76) {
+              sm.expPlayed = false;
+            }
+
+            if (data.workStopIdx !== sm.lastStop) {
+              sm.lastStop = data.workStopIdx;
+              setWorkStopIdx(data.workStopIdx);
+              if (state.activePainting === "work") {
+                playSoundTimelineBell(data.workStopIdx);
+                if (data.workStopIdx === TIMELINE_STOPS.length - 1) {
+                  startSoundNextRing();
+                } else {
+                  stopSoundNextRing();
+                }
+              }
+            }
+
+            const showBtns =
+              !state.activePainting && !state.quickViewOpen && p > 0.87;
+            applyRect(workBtnRef.current, data.workRect, showBtns);
+            applyRect(projBtnRef.current, data.projRect, showBtns);
+
+            if (footRef.current) {
+              const f = data.footOpacity;
+              footRef.current.style.opacity = String(f);
+              footRef.current.style.visibility = f > 0.02 ? "visible" : "hidden";
+              footRef.current.style.transform = `translate3d(0, ${(1 - f) * 52}px, 0)`;
+            }
+
+            if (pickupRef.current) {
+              if (data.pickupScreen.visible && state.activePainting === "work") {
+                pickupRef.current.style.visibility = "visible";
+                pickupRef.current.style.transform = `translate3d(${data.pickupScreen.x}px, ${data.pickupScreen.y}px, 0) translate(-50%, -100%)`;
+              } else {
+                pickupRef.current.style.visibility = "hidden";
+              }
+            }
+
+            if (arcRef.current && state.activePainting === "projects") {
+              const F = data.cardsZ;
+              const rad = Math.max(F, 680);
+              const GAP = 22;
+              const children = arcRef.current.children;
+              for (let i = 0; i < children.length; i++) {
+                const el = children[i] as HTMLElement;
+                const angle = (i - (children.length - 1) / 2) * GAP;
+                el.style.transform = `translateZ(${F}px) rotateY(${data.yaw - angle}deg) translateZ(${-rad}px)`;
+              }
+            }
+          },
+        });
+        engineRef.current = engine;
+        setIsTall(window.innerWidth / window.innerHeight < 0.8);
+      })
+      .catch(() => {
+        if (!cancelled) setWebglFailed(true);
+      });
+
+    const onResize = () => {
+      setIsTall(window.innerWidth / window.innerHeight < 0.8);
+      engineRef.current?.layout();
+    };
+    window.addEventListener("resize", onResize);
+
+    // Single unified main frame loop (Lenis + Damping + Sound + Three.js)
+    let last = performance.now();
     const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.08);
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
-      if (!usePortfolioStore.getState().activePainting && !usePortfolioStore.getState().quickViewOpen) {
+      const state = usePortfolioStore.getState();
+      if (state.quickViewOpen || document.hidden) return;
+
+      if (!state.activePainting) {
         lenis.raf(now);
       }
 
@@ -274,20 +318,26 @@ export default function PortfolioApp() {
       scrollState.smoothMouseX = damp(scrollState.smoothMouseX, scrollState.mouseX, 4.5, dt);
       scrollState.smoothMouseY = damp(scrollState.smoothMouseY, scrollState.mouseY, 4.5, dt);
 
-      soundEngine.updateScroll(scrollState.smoothVelocity);
-      raf = requestAnimationFrame(tick);
+      const inTunnel = scrollState.progress > 0.48 && scrollState.progress < 0.84;
+      updateSoundScroll(Math.min(1, Math.abs(scrollState.smoothVelocity) * 28), inTunnel);
+
+      engineRef.current?.renderFrame(now, dt);
     };
     raf = requestAnimationFrame(tick);
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("mousemove", onMouseMove);
       lenis.destroy();
       lenisRef.current = null;
+      engineRef.current?.dispose();
+      engineRef.current = null;
     };
-  }, []);
+  }, [openContact, setCallDemoActive, setWebglFailed]);
 
-  // Stop Lenis whenever an overlay or painting is open so wheel/touch work inside them and 3D scroll stays exact
+  // Stop Lenis whenever an overlay or painting is open so wheel/touch work inside them
   useEffect(() => {
     const lenis = lenisRef.current;
     if (!lenis) return;
@@ -298,11 +348,36 @@ export default function PortfolioApp() {
     }
   }, [quickViewOpen, contactOpen, activePainting]);
 
-  // Escape & browser Back button
+  // Sync activePainting to engine + wind mode + portal sound
+  useEffect(() => {
+    engineRef.current?.setActiveRoom(activePainting);
+    if (activePainting === "projects") {
+      setSoundWindMode("mountain");
+      setCardsReady(false);
+      const t = setTimeout(() => setCardsReady(true), 220);
+      return () => clearTimeout(t);
+    } else {
+      setSoundWindMode("night");
+    }
+
+    if (activePainting === "work" && tlRef.current) {
+      tlRef.current.scrollTop = 0;
+      scrollState.targetWorkProgress = 0;
+      tlRef.current.focus({ preventScroll: true });
+    } else {
+      stopSoundNextRing();
+    }
+  }, [activePainting]);
+
+  // Escape (top layer only) & browser Back button
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && activePainting) {
-        closePainting();
+      if (e.key === "Escape") {
+        if (quickViewOpen || contactOpen) return;
+        if (activePainting) {
+          playSoundPortalSwell(false);
+          closePainting();
+        }
       }
       if (activePainting === "projects" && engineRef.current) {
         if (e.key === "ArrowRight") {
@@ -313,7 +388,10 @@ export default function PortfolioApp() {
       }
     };
     const onPop = () => {
-      if (activePainting) closePainting();
+      if (activePainting) {
+        playSoundPortalSwell(false);
+        closePainting();
+      }
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("popstate", onPop);
@@ -321,7 +399,7 @@ export default function PortfolioApp() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
     };
-  }, [activePainting, closePainting]);
+  }, [activePainting, closePainting, contactOpen, quickViewOpen]);
 
   // Call demo typed conversation timer
   useEffect(() => {
@@ -333,7 +411,7 @@ export default function PortfolioApp() {
   }, [callDemoActive, scriptIdx]);
 
   const handleOpenPainting = (which: "work" | "projects") => {
-    soundEngine.playDialClick();
+    playSoundPortalSwell(true);
     openPainting(which);
     try {
       window.history.pushState({ painting: which }, "", `#${which}`);
@@ -342,9 +420,14 @@ export default function PortfolioApp() {
     }
   };
 
+  const handleClosePainting = () => {
+    playSoundPortalSwell(false);
+    closePainting();
+  };
+
   const handleTabSwitch = (nextTab: ProjectTab) => {
     if (nextTab === projectTab) return;
-    soundEngine.playDialClick();
+    playSoundPaperSweep();
     setTabTransitioning(true);
     setTimeout(() => {
       setProjectTab(nextTab);
@@ -355,7 +438,7 @@ export default function PortfolioApp() {
   };
 
   const jumpToStop = (idx: number) => {
-    soundEngine.playDialClick();
+    playSoundTick();
     const t = idx / (TIMELINE_STOPS.length - 1);
     scrollState.targetWorkProgress = t;
     if (tlRef.current) {
@@ -364,7 +447,6 @@ export default function PortfolioApp() {
     }
   };
 
-  const heroFade = 1 - smoothstep(0.05, 0.16, uiProgress);
   const heroWords = SITE.heroHeadline.split(" ");
   let letterCounter = 0;
   const currentDemoLine = CALL_DEMO_SCRIPT[scriptIdx];
@@ -374,10 +456,9 @@ export default function PortfolioApp() {
       {/* Unified WebGL Multi-Scene Portal Canvas */}
       <canvas
         ref={canvasRef}
-        className="fixed inset-0 z-0 block h-full w-full transition-all duration-700"
+        className="fixed inset-0 z-0 block h-[100dvh] w-full transition-opacity duration-500"
         style={{
-          opacity: quickViewOpen ? 0.25 : 1,
-          filter: quickViewOpen ? "blur(10px)" : "none",
+          opacity: quickViewOpen ? 0.22 : 1,
           pointerEvents: "none",
         }}
         aria-hidden="true"
@@ -392,12 +473,8 @@ export default function PortfolioApp() {
 
       {/* HERO (0% to 12%) */}
       <section
+        ref={heroRef}
         className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 text-center"
-        style={{
-          opacity: heroFade,
-          pointerEvents: heroFade > 0.15 && !quickViewOpen && !activePainting ? "auto" : "none",
-          transform: `translate3d(0, ${-uiProgress * 220}px, 0) scale(${1 + uiProgress * 1.4})`,
-        }}
         aria-label="Introduction"
       >
         <h1 className="max-w-4xl font-serif text-[clamp(2.5rem,6.4vw,5.4rem)] font-normal leading-[1.06] tracking-tight text-[#ece6d8] drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]">
@@ -446,7 +523,7 @@ export default function PortfolioApp() {
         </div>
       </section>
 
-      {/* PAINTING HITBOXES OVERLIVE 3D PORTALS */}
+      {/* PAINTING HITBOXES OVER LIVE 3D PORTALS */}
       <button
         ref={workBtnRef}
         type="button"
@@ -454,6 +531,7 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("work")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("work");
+          playSoundTick();
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
@@ -466,7 +544,9 @@ export default function PortfolioApp() {
       >
         <span
           className={`absolute font-serif font-medium text-[#ece6d8]/85 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] transition-opacity duration-300 group-hover:text-white group-hover:opacity-100 ${
-            isTall ? "bottom-[6%] left-[7%] text-lg leading-tight" : "bottom-[7%] left-[9%] text-[clamp(22px,4.2vmin,44px)] leading-[1.04]"
+            isTall
+              ? "bottom-[6%] left-[7%] text-lg leading-tight"
+              : "bottom-[7%] left-[9%] text-[clamp(22px,4.2vmin,44px)] leading-[1.04]"
           }`}
         >
           Work
@@ -484,6 +564,7 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("projects")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("projects");
+          playSoundTick();
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
@@ -496,7 +577,9 @@ export default function PortfolioApp() {
       >
         <span
           className={`absolute font-serif font-medium text-[#ece6d8]/85 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] transition-opacity duration-300 group-hover:text-white group-hover:opacity-100 ${
-            isTall ? "right-[7%] top-[6%] text-lg leading-tight" : "bottom-[7%] right-[9%] text-[clamp(22px,4.2vmin,44px)] leading-[1.04]"
+            isTall
+              ? "right-[7%] top-[6%] text-lg leading-tight"
+              : "bottom-[7%] right-[9%] text-[clamp(22px,4.2vmin,44px)] leading-[1.04]"
           }`}
         >
           Side
@@ -540,9 +623,9 @@ export default function PortfolioApp() {
       {activePainting && (
         <button
           type="button"
-          onClick={closePainting}
+          onClick={handleClosePainting}
           aria-label="Close and go back"
-          className="fixed left-7 top-7 z-[60] flex h-12 w-12 items-center justify-center text-[#ece6d8] mix-blend-difference transition-transform duration-500 hover:scale-110"
+          className="fixed left-7 top-7 z-[60] flex h-12 w-12 cursor-pointer items-center justify-center text-[#ece6d8] mix-blend-difference transition-transform duration-500 hover:scale-110"
         >
           <svg viewBox="0 0 52 52" width="38" height="38" stroke="currentColor" strokeWidth="2.4">
             <path d="m9 9 34 34M43 9 9 43" />
@@ -550,7 +633,7 @@ export default function PortfolioApp() {
         </button>
       )}
 
-      {/* WORK & EDUCATION OVERLAY (scrolls the seamless portal) */}
+      {/* WORK & EDUCATION OVERLAY */}
       {activePainting === "work" && (
         <>
           <div
@@ -570,7 +653,6 @@ export default function PortfolioApp() {
             <div className="h-[900vh] w-full" />
           </div>
 
-          {/* 8-stop clickable progress rail */}
           <nav
             aria-label="Timeline stops"
             className="fixed right-7 top-1/2 z-40 flex -translate-y-1/2 flex-col items-end gap-3.5"
@@ -582,11 +664,13 @@ export default function PortfolioApp() {
                   key={stop.id}
                   type="button"
                   onClick={() => jumpToStop(idx)}
-                  className="group flex items-center gap-2.5 text-right"
+                  className="group flex min-h-[28px] cursor-pointer items-center gap-2.5 text-right"
                 >
                   <span
                     className={`hidden font-sans text-[10px] uppercase tracking-[0.16em] transition-opacity sm:inline ${
-                      active ? "text-[#ece6d8] opacity-100" : "text-[#c0bcb2] opacity-0 group-hover:opacity-80"
+                      active
+                        ? "text-[#ece6d8] opacity-100"
+                        : "text-[#c0bcb2] opacity-0 group-hover:opacity-80"
                     }`}
                   >
                     {stop.year}
@@ -603,16 +687,16 @@ export default function PortfolioApp() {
             })}
           </nav>
 
-          {/* "Pick up?" floating button over final ringing phone */}
           <button
             ref={pickupRef}
             type="button"
             onClick={() => {
-              soundEngine.playRing();
+              stopSoundNextRing();
+              playSoundRing();
               openContact();
             }}
             style={{ visibility: "hidden" }}
-            className="fixed left-0 top-0 z-40 rounded-full border border-[#c8321f] bg-[#c8321f] px-4 py-1.5 font-sans text-[11px] uppercase tracking-[0.2em] text-[#ece6d8] shadow-xl transition-transform hover:scale-105"
+            className="fixed left-0 top-0 z-40 min-h-[44px] cursor-pointer rounded-full border border-[#c8321f] bg-[#c8321f] px-4 py-1.5 font-sans text-[11px] uppercase tracking-[0.2em] text-[#ece6d8] shadow-xl transition-transform hover:scale-105"
           >
             Pick up?
           </button>
@@ -636,7 +720,7 @@ export default function PortfolioApp() {
                 <button
                   type="button"
                   onClick={() => setCallDemoActive(false)}
-                  className="font-sans text-[10px] uppercase tracking-[0.18em] text-[#c0bcb2] hover:text-[#ece6d8]"
+                  className="cursor-pointer font-sans text-[10px] uppercase tracking-[0.18em] text-[#c0bcb2] hover:text-[#ece6d8]"
                 >
                   Skip
                 </button>
@@ -684,7 +768,7 @@ export default function PortfolioApp() {
               50
             );
           }}
-          className="fixed inset-0 z-30 overflow-hidden touch-none"
+          className="fixed inset-0 z-30 h-[100dvh] touch-none overflow-hidden"
         >
           <div
             className="absolute inset-0 cursor-grab overflow-hidden active:cursor-grabbing"
@@ -703,12 +787,7 @@ export default function PortfolioApp() {
                 return (
                   <div
                     key={card.id}
-                    style={{
-                      transformStyle: "preserve-3d",
-                      opacity: tabTransitioning || !cardsReady ? 0 : 1,
-                      marginTop: tabTransitioning || !cardsReady ? "120px" : "0px",
-                      transition: `opacity 0.45s ease ${idx * 70}ms, margin-top 0.55s cubic-bezier(0.22,1,0.36,1) ${idx * 70}ms`,
-                    }}
+                    style={{ transformStyle: "preserve-3d" }}
                     className="group absolute -left-[134px] -top-[66px] h-[132px] w-[268px]"
                   >
                     <article
@@ -716,11 +795,27 @@ export default function PortfolioApp() {
                       onClick={(e) => {
                         if ((e.target as HTMLElement).closest("a")) return;
                         setActiveCardIdx(isOpen ? null : idx);
+                        playSoundTick();
                       }}
-                      onMouseEnter={() => setActiveCardIdx(idx)}
+                      onMouseEnter={() => {
+                        setActiveCardIdx(idx);
+                        playSoundTick();
+                      }}
                       onMouseLeave={() => setActiveCardIdx(null)}
-                      className={`absolute inset-x-0 bottom-0 flex min-h-[132px] cursor-pointer flex-col justify-end border-[1.5px] border-[#16181a] p-3.5 text-[#16181a] transition-all duration-300 ${
-                        isOpen ? "scale-110 bg-[#fffffff5]" : "bg-[#ffffff88] hover:scale-110 hover:bg-[#fffffff5]"
+                      style={{
+                        opacity: tabTransitioning || !cardsReady ? 0 : 1,
+                        transform:
+                          tabTransitioning || !cardsReady
+                            ? "translate3d(0, 120px, 0)"
+                            : isOpen
+                            ? "scale(1.1)"
+                            : "translate3d(0, 0, 0)",
+                        transition: `opacity 0.45s ease ${idx * 70}ms, transform 0.5s cubic-bezier(0.22,1,0.36,1) ${idx * 70}ms, background-color 0.3s ease`,
+                      }}
+                      className={`absolute inset-x-0 bottom-0 flex min-h-[132px] cursor-pointer flex-col justify-end border-[1.5px] border-[#16181a] p-3.5 text-[#16181a] ${
+                        isOpen
+                          ? "bg-[#fffffff5]"
+                          : "bg-[#ffffff88] hover:scale-110 hover:bg-[#fffffff5]"
                       }`}
                     >
                       <time className="absolute -left-[1.5px] -top-[34px] whitespace-nowrap border-[1.5px] border-[#16181a] bg-[#ffffff90] px-2.5 py-0.5 text-sm">
@@ -743,7 +838,7 @@ export default function PortfolioApp() {
                               href={card.href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-block bg-[#16181a] px-3.5 py-2 text-xs uppercase tracking-[0.14em] text-white hover:bg-[#c8321f]"
+                              className="inline-block min-h-[40px] cursor-pointer bg-[#16181a] px-3.5 py-2 text-xs uppercase tracking-[0.14em] text-white hover:bg-[#c8321f]"
                             >
                               {card.buttonText} ↗
                             </a>
@@ -761,7 +856,6 @@ export default function PortfolioApp() {
             </div>
           </div>
 
-          {/* Tagline & Set switcher */}
           <div className="pointer-events-none fixed bottom-7 left-0 right-0 z-40 grid justify-items-center gap-2.5 px-5">
             <p className="rounded-full bg-black/60 px-4 py-1.5 font-serif text-base text-white backdrop-blur-sm">
               &ldquo;{SITE.sideProjectsTagline}&rdquo;
@@ -775,7 +869,7 @@ export default function PortfolioApp() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleTabSwitch(t)}
-                    className={`min-h-[40px] rounded-full px-4 text-xs uppercase tracking-[0.16em] transition-colors ${
+                    className={`min-h-[44px] cursor-pointer rounded-full px-4 text-xs uppercase tracking-[0.16em] transition-colors ${
                       active ? "bg-white text-[#111]" : "text-white/85 hover:text-white"
                     }`}
                   >
@@ -793,8 +887,8 @@ export default function PortfolioApp() {
 
       <HUD />
       <LoadingScreen />
-      <QuickView />
-      <ContactCard />
+      {quickViewOpen && <QuickView />}
+      {contactOpen && <ContactCard />}
     </main>
   );
 }

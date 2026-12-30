@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { soundEngine } from "@/app/lib/audio";
+import { playSoundTick } from "@/app/lib/sound";
 
 export default function MagneticButton({
   id,
@@ -37,7 +37,7 @@ export default function MagneticButton({
     };
 
     const onEnter = () => {
-      soundEngine.playDialClick();
+      playSoundTick();
     };
 
     el.addEventListener("mousemove", onMove);
