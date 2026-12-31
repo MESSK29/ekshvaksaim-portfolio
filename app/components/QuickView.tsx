@@ -10,6 +10,7 @@ import {
   SOCIAL_LINKS,
 } from "@/app/constants/content";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
+import QuietRunnerGame from "./QuietRunnerGame";
 
 export default function QuickView() {
   const open = usePortfolioStore((s) => s.quickViewOpen);
@@ -90,45 +91,9 @@ export default function QuickView() {
       </div>
 
       <article className="mx-auto max-w-[940px] px-6 pb-28 pt-16 text-[17px] leading-[1.75] md:px-10">
-        {/* Hero with thin horizon and tiny figure on a hill */}
+        {/* Hero with playable tiny human horizon runner */}
         <header className="mb-20">
-          <div className="mb-10 w-full overflow-hidden">
-            <svg
-              viewBox="0 0 860 90"
-              className="h-20 w-full text-[#ece6d8]"
-              aria-hidden="true"
-            >
-              {/* Soft horizon curve with hill */}
-              <path
-                d="M0 78 Q 220 78, 360 72 Q 430 48, 495 72 Q 640 78, 860 78"
-                fill="none"
-                stroke="currentColor"
-                strokeOpacity="0.4"
-                strokeWidth="1.2"
-              />
-              {/* Tiny figure standing on hill */}
-              <g transform="translate(428, 34)">
-                <circle cx="0" cy="4" r="3" fill="currentColor" opacity="0.88" />
-                <path
-                  d="M-3 8 L3 8 L5 24 L-5 24 Z"
-                  fill="currentColor"
-                  opacity="0.85"
-                />
-                <line x1="-2" y1="24" x2="-2.5" y2="30" stroke="currentColor" strokeWidth="1.2" />
-                <line x1="2" y1="24" x2="2.5" y2="30" stroke="currentColor" strokeWidth="1.2" />
-              </g>
-              {/* Distant tiny bird */}
-              <path
-                d="M610 26 Q615 21 620 26 Q625 21 630 26"
-                fill="none"
-                stroke="currentColor"
-                strokeOpacity="0.45"
-                strokeWidth="1.1"
-              />
-              {/* Red subtle dot / star */}
-              <circle cx="210" cy="30" r="2" fill="#c8321f" opacity="0.85" />
-            </svg>
-          </div>
+          <QuietRunnerGame />
 
           <h1 className="font-serif text-[clamp(2.4rem,5.5vw,4.2rem)] font-normal lowercase leading-[1.06] tracking-tight text-[#ece6d8]">
             {QUIET_VIEW.heroTitle}
