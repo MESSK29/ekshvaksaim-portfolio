@@ -14,19 +14,13 @@ import {
 } from "@/app/constants/content";
 import { clamp, damp, smoothstep } from "@/app/lib/motion";
 import {
-  playSoundDialAndRing,
-  playSoundExperienceNote,
-  playSoundPaperSweep,
-  playSoundPortalSwell,
-  playSoundRing,
-  playSoundTick,
-  playSoundTimelineBell,
-  playSoundWindowCreak,
-  setSoundWindMode,
-  startSoundNextRing,
-  stopSoundNextRing,
-  updateSoundScroll,
-} from "@/app/lib/sound";
+  playPhoneDialRing,
+  playPickupRing,
+  playStopChime,
+  startWorkAudio,
+  stopWorkAudio,
+  updateWorkScrollAudio,
+} from "@/app/lib/workAudio";
 import {
   type ProjectTab,
   scrollState,
@@ -56,7 +50,6 @@ export default function PortfolioApp() {
   const closePainting = usePortfolioStore((s) => s.closePainting);
   const quickViewOpen = usePortfolioStore((s) => s.quickViewOpen);
   const contactOpen = usePortfolioStore((s) => s.contactOpen);
-  const setQuickViewOpen = usePortfolioStore((s) => s.setQuickViewOpen);
   const setReducedMotion = usePortfolioStore((s) => s.setReducedMotion);
   const setWebglFailed = usePortfolioStore((s) => s.setWebglFailed);
   const openContact = usePortfolioStore((s) => s.openContact);
@@ -81,6 +74,7 @@ export default function PortfolioApp() {
   const [scriptIdx, setScriptIdx] = useState(0);
   const [isTall, setIsTall] = useState(false);
   const [activeCardIdx, setActiveCardIdx] = useState<number | null>(null);
+  const maxYawRef = useRef(44);
   const [tabTransitioning, setTabTransitioning] = useState(false);
   const [cardsReady, setCardsReady] = useState(false);
 
@@ -126,14 +120,15 @@ export default function PortfolioApp() {
     }));
   }, [projectTab]);
 
-  // Detect reduced motion
+  maxYawRef.current = Math.max(26, ((cards.length - 1) / 2) * 26);
+
+  // Detect reduced motion (keep 3D view as initial view)
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (mq.matches) {
       setReducedMotion(true);
-      setQuickViewOpen(true);
     }
-  }, [setReducedMotion, setQuickViewOpen]);
+  }, [setReducedMotion]);
 
   // Dynamically load Three.js PortfolioEngine after shell mounts + run single unified RAF loop
   useEffect(() => {
@@ -166,7 +161,7 @@ export default function PortfolioApp() {
         usePortfolioStore.getState().activePainting === "projects" &&
         !dragRef.current.active
       ) {
-        engineRef.current.yawTarget = mx * 34;
+        engineRef.current.yawTarget = mx * maxYawRef.current;
       }
     };
     window.addEventListener("mousemove", onMouseMove, { passive: true });
@@ -192,13 +187,12 @@ export default function PortfolioApp() {
         if (cancelled) return;
         const engine = new PortfolioEngine(canvas, {
           onGiantPhoneClick: () => {
-            playSoundDialAndRing();
+            playPhoneDialRing();
             setScriptIdx(0);
             setCallDemoActive(true);
           },
           onPickupClick: () => {
-            stopSoundNextRing();
-            playSoundRing();
+            playPickupRing();
             openContact();
           },
           onFrameUI: (data) => {
@@ -220,33 +214,15 @@ export default function PortfolioApp() {
               flashRef.current.style.opacity = String(data.ringFlash * 0.85);
             }
 
-            // Sound milestones along scroll
+            // Track timeline stop index + play warm stop chime
             const sm = soundMilestonesRef.current;
-            if (!sm.windowCreaked && p >= 0.42 && p <= 0.52) {
-              sm.windowCreaked = true;
-              playSoundWindowCreak();
-            } else if (p < 0.35) {
-              sm.windowCreaked = false;
-            }
-
-            if (!sm.expPlayed && p >= 0.83) {
-              sm.expPlayed = true;
-              for (let i = 0; i < 6; i++) {
-                window.setTimeout(() => playSoundExperienceNote(i), i * 85);
-              }
-            } else if (p < 0.76) {
-              sm.expPlayed = false;
-            }
-
             if (data.workStopIdx !== sm.lastStop) {
               sm.lastStop = data.workStopIdx;
               setWorkStopIdx(data.workStopIdx);
               if (state.activePainting === "work") {
-                playSoundTimelineBell(data.workStopIdx);
+                playStopChime(data.workStopIdx);
                 if (data.workStopIdx === TIMELINE_STOPS.length - 1) {
-                  startSoundNextRing();
-                } else {
-                  stopSoundNextRing();
+                  playPickupRing(0.15);
                 }
               }
             }
@@ -274,8 +250,8 @@ export default function PortfolioApp() {
 
             if (arcRef.current && state.activePainting === "projects") {
               const F = data.cardsZ;
-              const rad = Math.max(F, 680);
-              const GAP = 22;
+              const rad = Math.max(F, 820);
+              const GAP = 26;
               const children = arcRef.current.children;
               for (let i = 0; i < children.length; i++) {
                 const el = children[i] as HTMLElement;
@@ -318,8 +294,10 @@ export default function PortfolioApp() {
       scrollState.smoothMouseX = damp(scrollState.smoothMouseX, scrollState.mouseX, 4.5, dt);
       scrollState.smoothMouseY = damp(scrollState.smoothMouseY, scrollState.mouseY, 4.5, dt);
 
-      const inTunnel = scrollState.progress > 0.48 && scrollState.progress < 0.84;
-      updateSoundScroll(Math.min(1, Math.abs(scrollState.smoothVelocity) * 28), inTunnel);
+      if (state.activePainting === "work") {
+        const workVel = Math.abs(scrollState.targetWorkProgress - scrollState.workProgress);
+        updateWorkScrollAudio(clamp(workVel * 6, 0, 1));
+      }
 
       engineRef.current?.renderFrame(now, dt);
     };
@@ -348,24 +326,24 @@ export default function PortfolioApp() {
     }
   }, [quickViewOpen, contactOpen, activePainting]);
 
-  // Sync activePainting to engine + wind mode + portal sound
+  // Sync activePainting to engine
   useEffect(() => {
     engineRef.current?.setActiveRoom(activePainting);
     if (activePainting === "projects") {
-      setSoundWindMode("mountain");
+      stopWorkAudio();
       setCardsReady(false);
       const t = setTimeout(() => setCardsReady(true), 220);
       return () => clearTimeout(t);
-    } else {
-      setSoundWindMode("night");
     }
 
     if (activePainting === "work" && tlRef.current) {
+      startWorkAudio();
       tlRef.current.scrollTop = 0;
       scrollState.targetWorkProgress = 0;
       tlRef.current.focus({ preventScroll: true });
+      return () => stopWorkAudio();
     } else {
-      stopSoundNextRing();
+      stopWorkAudio();
     }
   }, [activePainting]);
 
@@ -375,7 +353,6 @@ export default function PortfolioApp() {
       if (e.key === "Escape") {
         if (quickViewOpen || contactOpen) return;
         if (activePainting) {
-          playSoundPortalSwell(false);
           closePainting();
         }
       }
@@ -389,7 +366,6 @@ export default function PortfolioApp() {
     };
     const onPop = () => {
       if (activePainting) {
-        playSoundPortalSwell(false);
         closePainting();
       }
     };
@@ -411,7 +387,6 @@ export default function PortfolioApp() {
   }, [callDemoActive, scriptIdx]);
 
   const handleOpenPainting = (which: "work" | "projects") => {
-    playSoundPortalSwell(true);
     openPainting(which);
     try {
       window.history.pushState({ painting: which }, "", `#${which}`);
@@ -421,24 +396,21 @@ export default function PortfolioApp() {
   };
 
   const handleClosePainting = () => {
-    playSoundPortalSwell(false);
     closePainting();
   };
 
   const handleTabSwitch = (nextTab: ProjectTab) => {
     if (nextTab === projectTab) return;
-    playSoundPaperSweep();
     setTabTransitioning(true);
     setTimeout(() => {
       setProjectTab(nextTab);
       setActiveCardIdx(null);
       if (engineRef.current) engineRef.current.yawTarget = 0;
       setTabTransitioning(false);
-    }, 280);
+    }, 260);
   };
 
   const jumpToStop = (idx: number) => {
-    playSoundTick();
     const t = idx / (TIMELINE_STOPS.length - 1);
     scrollState.targetWorkProgress = t;
     if (tlRef.current) {
@@ -477,9 +449,9 @@ export default function PortfolioApp() {
         className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 text-center"
         aria-label="Introduction"
       >
-        <h1 className="max-w-4xl font-serif text-[clamp(2.5rem,6.4vw,5.4rem)] font-normal leading-[1.06] tracking-tight text-[#ece6d8] drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]">
+        <h1 className="flex max-w-4xl flex-wrap justify-center gap-x-[0.28em] font-serif text-[clamp(2.5rem,6.4vw,5.4rem)] font-normal leading-[1.06] tracking-tight text-[#ece6d8] drop-shadow-[0_4px_24px_rgba(0,0,0,0.55)]">
           {heroWords.map((word, wIdx) => (
-            <span key={wIdx} className="mr-[0.26em] inline-block overflow-hidden whitespace-nowrap">
+            <span key={wIdx} className="inline-block overflow-hidden whitespace-nowrap">
               {word.split("").map((char, cIdx) => {
                 const idx = letterCounter++;
                 return (
@@ -531,7 +503,6 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("work")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("work");
-          playSoundTick();
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
@@ -564,7 +535,6 @@ export default function PortfolioApp() {
         onClick={() => handleOpenPainting("projects")}
         onPointerEnter={() => {
           engineRef.current?.setHoveredPainting("projects");
-          playSoundTick();
         }}
         onPointerLeave={() => {
           engineRef.current?.setHoveredPainting(null);
@@ -691,8 +661,6 @@ export default function PortfolioApp() {
             ref={pickupRef}
             type="button"
             onClick={() => {
-              stopSoundNextRing();
-              playSoundRing();
               openContact();
             }}
             style={{ visibility: "hidden" }}
@@ -784,66 +752,78 @@ export default function PortfolioApp() {
             >
               {cards.map((card, idx) => {
                 const isOpen = activeCardIdx === idx;
+                const cardAngle = (idx - (cards.length - 1) / 2) * 26;
                 return (
                   <div
                     key={card.id}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") {
+                        setActiveCardIdx(idx);
+                      }
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === "mouse") {
+                        setActiveCardIdx((prev) => (prev === idx ? null : prev));
+                      }
+                    }}
                     style={{ transformStyle: "preserve-3d" }}
                     className="group absolute -left-[134px] -top-[66px] h-[132px] w-[268px]"
                   >
                     <article
                       tabIndex={0}
+                      onWheel={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         if ((e.target as HTMLElement).closest("a")) return;
-                        setActiveCardIdx(isOpen ? null : idx);
-                        playSoundTick();
+                        if (engineRef.current) engineRef.current.yawTarget = cardAngle;
                       }}
-                      onMouseEnter={() => {
+                      onFocus={() => {
+                        if (engineRef.current) engineRef.current.yawTarget = cardAngle;
                         setActiveCardIdx(idx);
-                        playSoundTick();
                       }}
-                      onMouseLeave={() => setActiveCardIdx(null)}
+                      onBlur={() => setActiveCardIdx((prev) => (prev === idx ? null : prev))}
                       style={{
+                        transformOrigin: "50% 100%",
                         opacity: tabTransitioning || !cardsReady ? 0 : 1,
                         transform:
                           tabTransitioning || !cardsReady
                             ? "translate3d(0, 120px, 0)"
                             : isOpen
-                            ? "scale(1.1)"
+                            ? "translate3d(0, -6px, 0)"
                             : "translate3d(0, 0, 0)",
-                        transition: `opacity 0.45s ease ${idx * 70}ms, transform 0.5s cubic-bezier(0.22,1,0.36,1) ${idx * 70}ms, background-color 0.3s ease`,
+                        transition: `opacity 0.4s ease ${idx * 65}ms, transform 0.3s cubic-bezier(0.22,1,0.36,1), background-color 0.25s ease, box-shadow 0.25s ease`,
                       }}
-                      className={`absolute inset-x-0 bottom-0 flex min-h-[132px] cursor-pointer flex-col justify-end border-[1.5px] border-[#16181a] p-3.5 text-[#16181a] ${
+                      className={`absolute inset-x-0 bottom-0 flex min-h-[132px] cursor-pointer flex-col justify-end border-[1.5px] border-[#16181a] p-4 text-[#16181a] ${
                         isOpen
-                          ? "bg-[#fffffff5]"
-                          : "bg-[#ffffff88] hover:scale-110 hover:bg-[#fffffff5]"
+                          ? "bg-[#fffffff8] shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
+                          : "bg-[#ffffffc8] backdrop-blur-sm"
                       }`}
                     >
-                      <time className="absolute -left-[1.5px] -top-[34px] whitespace-nowrap border-[1.5px] border-[#16181a] bg-[#ffffff90] px-2.5 py-0.5 text-sm">
+                      <time className="pointer-events-none absolute -left-[1.5px] -top-[34px] whitespace-nowrap border-[1.5px] border-[#16181a] bg-[#fffffff0] px-2.5 py-0.5 text-xs font-medium uppercase tracking-[0.12em]">
                         {card.tag}
                       </time>
-                      <h3 className="m-0 font-serif text-[28px] font-medium leading-[1.04]">
+                      <h3 className="m-0 font-serif text-[26px] font-medium leading-[1.06]">
                         {card.title}
                       </h3>
                       <div
-                        className="grid transition-[grid-template-rows] duration-300"
+                        className="grid transition-[grid-template-rows] duration-300 ease-out"
                         style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
                       >
                         <section
                           data-lenis-prevent
-                          className="max-h-[240px] overflow-y-auto overscroll-contain text-[14px] leading-snug"
+                          className="max-h-[220px] overflow-y-auto overscroll-contain text-[14px] leading-relaxed"
                         >
-                          <p className="my-2">{card.description}</p>
+                          <p className="my-2.5 text-[#27292d]">{card.description}</p>
                           {card.href && card.buttonText ? (
                             <a
                               href={card.href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-block min-h-[40px] cursor-pointer bg-[#16181a] px-3.5 py-2 text-xs uppercase tracking-[0.14em] text-white hover:bg-[#c8321f]"
+                              className="inline-flex min-h-[40px] cursor-pointer items-center bg-[#16181a] px-4 py-2 text-xs font-medium uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#c8321f]"
                             >
                               {card.buttonText} ↗
                             </a>
                           ) : card.label ? (
-                            <em className="inline-block border border-[#16181a] px-3 py-1.5 text-xs not-italic uppercase tracking-[0.12em]">
+                            <em className="inline-block border border-[#16181a]/70 px-3 py-1.5 text-[11px] font-medium not-italic uppercase tracking-[0.14em]">
                               {card.label}
                             </em>
                           ) : null}

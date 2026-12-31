@@ -599,20 +599,6 @@ export class PortfolioEngine {
       }
     });
 
-    // Central thin red telephone cord running down the tunnel
-    const tunnelCordPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 60; i++) {
-      const t = i / 60;
-      tunnelCordPts.push(
-        V(Math.sin(t * Math.PI * 4) * 0.14, Math.cos(t * Math.PI * 3) * 0.12, -t * 46)
-      );
-    }
-    const tunnelCord = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tunnelCordPts), 90, 0.024, 8, false),
-      new THREE.MeshBasicMaterial({ color: "#c8321f" })
-    );
-    this.tunnel.add(tunnelCord);
-
     // Experience letters
     this.exp.position.z = this.EZ;
     this.well.add(this.exp);

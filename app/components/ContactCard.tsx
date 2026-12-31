@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { playSoundSentNotes } from "@/app/lib/sound";
 import { SITE } from "@/app/constants/content";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 
@@ -110,7 +109,6 @@ export default function ContactCard() {
         },
         { publicKey }
       );
-      playSoundSentNotes();
       setStatus("sent");
       setName("");
       setEmail("");
@@ -287,13 +285,25 @@ export default function ContactCard() {
                     {SITE.email}
                   </a>
                 </p>
-                <button
-                  type="button"
-                  onClick={copyEmail}
-                  className="mt-2 border border-[#ece6d8]/30 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[#ece6d8] hover:border-[#c8321f]"
-                >
-                  {copied ? "Copied" : "Copy email"}
-                </button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={copyEmail}
+                    className="border border-[#ece6d8]/30 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[#ece6d8] hover:border-[#c8321f]"
+                  >
+                    {copied ? "Copied" : "Copy email"}
+                  </button>
+                  <a
+                    href={`mailto:${SITE.email}?subject=${encodeURIComponent(
+                      `Portfolio message from ${name.trim() || "visitor"}`
+                    )}&body=${encodeURIComponent(
+                      `${message.trim()}\n\nFrom: ${name.trim()} (${email.trim()})`
+                    )}`}
+                    className="border border-[#ece6d8]/30 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[#ece6d8] hover:border-[#c8321f]"
+                  >
+                    Open in Mail app
+                  </a>
+                </div>
               </div>
             )}
 

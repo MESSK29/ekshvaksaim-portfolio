@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { playSoundTick } from "@/app/lib/sound";
 
 export default function MagneticButton({
   id,
@@ -36,18 +35,12 @@ export default function MagneticButton({
       el.style.transform = "translate3d(0, 0, 0)";
     };
 
-    const onEnter = () => {
-      playSoundTick();
-    };
-
     el.addEventListener("mousemove", onMove);
     el.addEventListener("mouseleave", onLeave);
-    el.addEventListener("mouseenter", onEnter);
 
     return () => {
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
-      el.removeEventListener("mouseenter", onEnter);
     };
   }, []);
 

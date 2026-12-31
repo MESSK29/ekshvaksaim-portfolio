@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { enableSound, playSoundReceiver, playSoundRing } from "@/app/lib/sound";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
 
 export default function LoadingScreen() {
@@ -11,18 +10,7 @@ export default function LoadingScreen() {
   const setIntroDone = usePortfolioStore((s) => s.setIntroDone);
   const reducedMotion = usePortfolioStore((s) => s.reducedMotion);
 
-  const [phase, setPhase] = useState<"loading" | "choice" | "diving" | "done">("loading");
-  const [returningSound, setReturningSound] = useState(false);
-
-  // Check returning visitor preference
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("em-sound");
-      if (saved === "on") setReturningSound(true);
-    } catch {
-      // ignore storage
-    }
-  }, []);
+  const [phase, setPhase] = useState<"loading" | "ringing" | "diving" | "done">("loading");
 
   useEffect(() => {
     if (phase !== "loading") return;
@@ -39,7 +27,7 @@ export default function LoadingScreen() {
         raf = requestAnimationFrame(tick);
       } else {
         setLoaded(true);
-        setPhase("choice");
+        setPhase("ringing");
       }
     };
 
@@ -47,46 +35,19 @@ export default function LoadingScreen() {
     return () => cancelAnimationFrame(raf);
   }, [phase, reducedMotion, setLoadProgress, setLoaded]);
 
-  // If returning visitor already allowed sound, arm it on their very first click/keydown
   useEffect(() => {
-    if (!returningSound || phase !== "choice") return;
-    const arm = async () => {
-      await enableSound();
-      usePortfolioStore.setState({ soundEnabled: true });
-      playSoundRing();
-    };
-    window.addEventListener("pointerdown", arm, { once: true });
-    window.addEventListener("keydown", arm, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", arm);
-      window.removeEventListener("keydown", arm);
-    };
-  }, [returningSound, phase]);
-
-  const enterSite = async (withSound: boolean) => {
-    try {
-      localStorage.setItem("em-sound", withSound ? "on" : "off");
-    } catch {
-      // ignore
+    if (phase === "ringing") {
+      const t = window.setTimeout(() => setPhase("diving"), reducedMotion ? 120 : 480);
+      return () => window.clearTimeout(t);
     }
-
-    if (withSound) {
-      await enableSound();
-      usePortfolioStore.setState({ soundEnabled: true });
-      playSoundReceiver();
-    } else {
-      usePortfolioStore.setState({ soundEnabled: false });
-    }
-
-    setPhase("diving");
-    window.setTimeout(
-      () => {
+    if (phase === "diving") {
+      const t = window.setTimeout(() => {
         setPhase("done");
         setIntroDone(true);
-      },
-      reducedMotion ? 160 : 820
-    );
-  };
+      }, reducedMotion ? 160 : 820);
+      return () => window.clearTimeout(t);
+    }
+  }, [phase, reducedMotion, setIntroDone]);
 
   if (phase === "done") return null;
 
@@ -127,14 +88,18 @@ export default function LoadingScreen() {
         className="relative flex flex-col items-center"
         style={{
           transform:
-            phase === "diving" ? "scale(11) translateY(-2%)" : "scale(1)",
+            phase === "diving"
+              ? "scale(11) translateY(-2%)"
+              : phase === "ringing"
+              ? "scale(1.06)"
+              : "scale(1)",
           transition:
             phase === "diving"
               ? "transform 0.82s cubic-bezier(0.76, 0, 0.24, 1)"
               : "transform 0.35s ease",
         }}
       >
-        <div className={phase === "choice" ? "animate-ring" : ""}>
+        <div className={phase === "ringing" ? "animate-ring" : ""}>
           <svg
             width="136"
             height="120"
@@ -145,7 +110,7 @@ export default function LoadingScreen() {
             <g
               style={{
                 transform:
-                  phase === "diving"
+                  phase === "ringing" || phase === "diving"
                     ? "translateY(-16px) rotate(-6deg)"
                     : "translateY(0px)",
                 transformOrigin: "68px 34px",
@@ -179,8 +144,8 @@ export default function LoadingScreen() {
               <circle cx="68" cy="77" r="23" fill="none" stroke="#c99a4a" strokeWidth="1.5" />
               {[0, 36, 72, 108, 144, 180, 216, 252, 288].map((deg) => {
                 const rad = (deg * Math.PI) / 180;
-                const hx = 68 + Math.cos(rad) * 16.5;
-                const hy = 77 + Math.sin(rad) * 16.5;
+                const hx = Number((68 + Math.cos(rad) * 16.5).toFixed(2));
+                const hy = Number((77 + Math.sin(rad) * 16.5).toFixed(2));
                 return <circle key={deg} cx={hx} cy={hy} r="3.4" fill="#181412" />;
               })}
             </g>
@@ -189,38 +154,18 @@ export default function LoadingScreen() {
           </svg>
         </div>
 
-        {phase === "loading" && (
-          <div className="mt-6 flex items-center gap-3 font-sans text-[11px] uppercase tracking-[0.26em] text-[#c0bcb2]">
-            <span>Connecting</span>
-            <span className="tabular-nums text-[#ece6d8]">
-              {Math.round(loadProgress).toString().padStart(2, "0")}%
-            </span>
-          </div>
-        )}
-
-        {phase === "choice" && (
-          <div className="mt-7 flex flex-col items-center gap-3">
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => void enterSite(true)}
-                className="min-h-[44px] cursor-pointer border border-[#c8321f] bg-[#c8321f] px-6 py-2.5 font-sans text-xs font-medium uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:bg-[#b02817]"
-              >
-                Pick up with sound
-              </button>
-              <button
-                type="button"
-                onClick={() => void enterSite(false)}
-                className="min-h-[44px] cursor-pointer border border-[#ece6d8]/30 bg-black/40 px-5 py-2.5 font-sans text-xs uppercase tracking-[0.18em] text-[#ece6d8] transition-colors hover:border-[#ece6d8]"
-              >
-                Enter quietly
-              </button>
-            </div>
-            <p className="font-sans text-[11px] tracking-wide text-[#c0bcb2]">
-              Best with headphones
-            </p>
-          </div>
-        )}
+        <div
+          className="mt-6 flex items-center gap-3 font-sans text-[11px] uppercase tracking-[0.26em] text-[#c0bcb2]"
+          style={{
+            opacity: phase === "diving" ? 0 : 1,
+            transition: "opacity 0.25s ease",
+          }}
+        >
+          <span>{phase === "ringing" ? "Ringing..." : "Connecting"}</span>
+          <span className="tabular-nums text-[#ece6d8]">
+            {Math.round(loadProgress).toString().padStart(2, "0")}%
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -1,20 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect } from "react";
+import React, { useEffect } from "react";
 import { usePortfolioStore } from "@/app/stores/usePortfolioStore";
-import {
-  disableSound,
-  enableSound,
-  playSoundTick,
-} from "@/app/lib/sound";
 import MagneticButton from "./MagneticButton";
 
 export default function HUD() {
   const theme = usePortfolioStore((s) => s.theme);
   const themeRipple = usePortfolioStore((s) => s.themeRipple);
   const setTheme = usePortfolioStore((s) => s.setTheme);
-  const soundEnabled = usePortfolioStore((s) => s.soundEnabled);
-  const toggleSound = usePortfolioStore((s) => s.toggleSound);
   const setQuickViewOpen = usePortfolioStore((s) => s.setQuickViewOpen);
   const openContact = usePortfolioStore((s) => s.openContact);
   const activePainting = usePortfolioStore((s) => s.activePainting);
@@ -32,49 +25,6 @@ export default function HUD() {
       // ignore storage errors
     }
   }, []);
-
-  const handleToggleSound = useCallback(async () => {
-    const next = !usePortfolioStore.getState().soundEnabled;
-    toggleSound();
-    try {
-      localStorage.setItem("em-sound", next ? "on" : "off");
-    } catch {
-      // ignore
-    }
-    if (next) {
-      await enableSound();
-      playSoundTick();
-    } else {
-      disableSound();
-    }
-  }, [toggleSound]);
-
-  // 'M' keyboard shortcut (ignored while typing in form inputs) + tab visibility suspend
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "m" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      void handleToggleSound();
-    };
-
-    const onVisibility = () => {
-      const enabled = usePortfolioStore.getState().soundEnabled;
-      if (!enabled) return;
-      if (document.hidden) {
-        disableSound();
-      } else {
-        void enableSound();
-      }
-    };
-
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [handleToggleSound]);
 
   const handleToggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
     const next = theme === "night" ? "ocean" : "night";
@@ -142,22 +92,9 @@ export default function HUD() {
         </div>
       )}
 
-      {/* Top right: Sound (always visible everywhere) + Theme toggle */}
-      <div className="no-print fixed right-7 top-7 z-[85] flex items-center gap-2.5">
-        <MagneticButton
-          onClick={() => void handleToggleSound()}
-          ariaLabel={soundEnabled ? "Turn sound off (shortcut M)" : "Turn sound on (shortcut M)"}
-          className="flex min-h-[44px] items-center gap-1.5 border border-[#ece6d8]/25 bg-black/35 px-3 font-sans text-[10px] uppercase tracking-[0.18em] text-[#ece6d8] backdrop-blur-sm transition-colors hover:border-[#c8321f]"
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              soundEnabled ? "bg-[#c8321f]" : "bg-[#c0bcb2]/60"
-            }`}
-          />
-          {soundEnabled ? "Sound on" : "Sound off"}
-        </MagneticButton>
-
-        {!quickViewOpen && !activePainting && (
+      {/* Top right: Theme toggle */}
+      {!quickViewOpen && !activePainting && (
+        <div className="no-print fixed right-7 top-7 z-[85] flex items-center gap-2.5">
           <MagneticButton
             onClick={handleToggleTheme}
             ariaLabel={`Switch theme to ${theme === "night" ? "deep blue" : "night"}`}
@@ -170,8 +107,8 @@ export default function HUD() {
               }}
             />
           </MagneticButton>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Bottom right: Round mail button */}
       {!quickViewOpen && (

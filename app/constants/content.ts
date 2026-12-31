@@ -18,7 +18,7 @@ export const SITE = {
   email: "ekshvakmcsm@gmail.com",
   location: "Vijayawada, India",
   heroHeadline: "I Build Software That Picks Up.",
-  heroSubline: "I'm Ekshvak Malladi, Full-Stack & AI Automation Developer",
+  heroSubline: "I'm Ekshvak Sai Malladi, Full-Stack & AI Automation Developer",
   sideProjectsTagline: "If it repeats, I automate it.",
   quote: "Chance favours only the prepared mind",
   quoteAuthor: "Louis Pasteur",
@@ -148,7 +148,8 @@ export const PROJECTS: readonly ProjectCard[] = [
     tag: "JUN - JUL 2025",
     description:
       "Face-recognition attendance with automatic Excel reports, built with Python, DeepFace, OpenCV and Flask. Improved model accuracy by 40% and cut manual effort by 60%.",
-    label: "COLLEGE PROJECT",
+    buttonText: "GITHUB",
+    href: "https://github.com/MESSK29/Image-Based-AI-automated-attendance-tracker",
   },
   {
     id: "siteguru-websites",
@@ -329,7 +330,8 @@ export const QUIET_VIEW = {
     {
       title: "snapattendance",
       line: "takes attendance from a photo and writes the excel sheet.",
-      label: "college project",
+      linkText: "github ↗",
+      href: "https://github.com/MESSK29/Image-Based-AI-automated-attendance-tracker",
     },
     {
       title: "siteguru websites",
